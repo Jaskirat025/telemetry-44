@@ -3,15 +3,15 @@
 </p>
 
 <p align="center">
+  <a href="https://jaskirat025.github.io/telemetry-44/"><img src="https://img.shields.io/badge/Live_Demo-GitHub_Pages-E85D04?style=for-the-badge" alt="Live Demo" /></a>
   <img src="https://img.shields.io/badge/ES6-Vanilla_Modules-141413?style=for-the-badge" alt="Vanilla ES6 Modules" />
-  <img src="https://img.shields.io/badge/Canvas-High--DPI_5CH-E85D04?style=for-the-badge" alt="High-DPI 5-Channel Canvas" />
   <img src="https://img.shields.io/badge/Data-OpenF1_%2B_Jolpica-141413?style=for-the-badge" alt="OpenF1 and Jolpica APIs" />
-  <img src="https://img.shields.io/badge/Build-Zero_Bundler-2B2D42?style=for-the-badge" alt="Zero Bundler" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2B2D42?style=for-the-badge" alt="MIT License" /></a>
 </p>
 
 # TELEMETRY // 44
 
-Formula 1 pit-wall telemetry workbench and lap engineering console built with vanilla ES6 modules, High-DPI HTML5 Canvas, GSAP ScrollTrigger, Lenis, and Matter.js.
+Open-source Formula 1 pit-wall telemetry workbench and lap engineering console built with vanilla ES6 modules, High-DPI HTML5 Canvas, GSAP ScrollTrigger, Lenis, and Matter.js.
 
 Streams real historical F1 telemetry (`2023–2026`) directly in the browser from free public motorsport APIs with zero backend, zero paywall, and zero build step.
 
@@ -41,7 +41,7 @@ Streams real historical F1 telemetry (`2023–2026`) directly in the browser fro
 
 ---
 
-## Signal Processing & API Layer
+## Signal Processing & Public APIs
 
 - **Distance-Domain Integration (`js/math.js`):** Converts `car_data` velocity (`km/h` to `m/s`) and integrates over timestamp intervals `dt` using the trapezoidal rule (`d_i = d_{i-1} + 0.5 * (v_i + v_{i-1}) * dt`), resampled onto `500` uniform normalized distance nodes (`0%–100%`).
 - **OpenF1 API v1 (`https://api.openf1.org/v1/`):** `/sessions`, `/drivers`, `/laps`, `/car_data`, `/location`, `/stints`, `/pit`, `/weather`.
@@ -50,40 +50,34 @@ Streams real historical F1 telemetry (`2023–2026`) directly in the browser fro
 
 ---
 
-## Repository Structure
+## Quick Start
 
-```text
-├── index.html          # Semantic pit-wall layout and controls
-├── css/
-│   └── style.css       # 60-30-10 Cream/Charcoal/Amber tokens, 1px grid, responsive rules
-├── js/
-│   ├── api.js          # Sequential queue, 429 backoff, localStorage cache, API adapters
-│   ├── math.js         # Trapezoidal integration, 500-pt sync, corner Vmin & stint regression
-│   ├── telemetry.js    # Offscreen-buffered High-DPI 5-channel & race-pace Canvas suite
-│   ├── track-map.js    # /location XY circuit projection, coloring modes, bidirectional sync
-│   ├── motion.js       # Lenis + GSAP ScrollTrigger choreography & Matter.js 2D sandbox
-│   └── main.js         # Reactive state controller, lap pickers & 60fps replay engine
-├── assets/
-│   ├── banner.png      # README editorial banner
-│   └── preview.gif     # README animated walkthrough loop
-└── README.md
-```
-
----
-
-## Local Run
-
-Serve the project root over any static HTTP server (required for native ES6 modules):
+Clone the repository and serve the root folder with any static HTTP server (required for native ES6 modules):
 
 ```bash
+git clone https://github.com/Jaskirat025/telemetry-44.git
+cd telemetry-44
+
+# Option 1: Python 3
 python -m http.server 8080
+
+# Option 2: Node.js
+npx serve -l 8080 .
 ```
 
-Open `http://127.0.0.1:8080` in your browser.
+Open `http://127.0.0.1:8080` in your browser. No `npm install` or bundler is required.
 
 ---
 
-## Deployment
+## Self-Hosting & Deployment
 
-- **GitHub Pages:** Open **Settings -> Pages**, choose **Deploy from a branch**, select `main` and `/ (root)`, and save.
-- **Cloudflare Pages:** Connect `Jaskirat025/telemetry-44`, set **Framework preset** to `None`, leave **Build command** empty, and set **Build output directory** to `/`.
+- **GitHub Pages (Automated):** This repository includes `.github/workflows/pages.yml`. In **Settings -> Pages**, set **Source** to `GitHub Actions` to deploy automatically on every push to `main`.
+- **Cloudflare Pages:** Connect your fork of `telemetry-44`, set **Framework preset** to `None`, leave **Build command** empty, and set **Build output directory** to `/`.
+
+---
+
+## Contributing & License
+
+Contributions are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) for local guidelines and architecture principles.
+
+Released under the [MIT License](./LICENSE).
