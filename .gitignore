@@ -1,0 +1,14 @@
+# Dependencies & local environment
+node_modules/
+.env
+.env.*
+
+# Media exports
+*.mp4
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

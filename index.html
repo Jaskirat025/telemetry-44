@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TELEMETRY // 44 — F1 Pit-Wall Telemetry Workbench</title>
+  <meta name="description" content="Formula 1 pit-wall telemetry workbench: 5-channel distance-domain lap traces, corner apex detection, live lap replay, timing tower, and tyre stint analytics.">
+  <meta name="theme-color" content="#F5F0E6">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://api.openf1.org" crossorigin>
+  <link rel="preconnect" href="https://api.jolpi.ca" crossorigin>
+
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F5F0E6'/%3E%3Crect x='2' y='2' width='60' height='60' fill='none' stroke='%23141413' stroke-width='2'/%3E%3Crect x='2' y='46' width='60' height='16' fill='%23E85D04'/%3E%3Ctext x='32' y='34' font-family='monospace' font-weight='700' font-size='24' text-anchor='middle' fill='%23141413'%3E44%3C/text%3E%3C/svg%3E">
+
+  <link rel="stylesheet" href="./css/style.css">
+
+  <script defer src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
+  <script type="module" src="./js/main.js"></script>
+  <script>
+    if (window.location.protocol === 'file:') {
+      fetch('http://127.0.0.1:8080/', { mode: 'no-cors' })
+        .then(function () {
+          window.location.replace('http://127.0.0.1:8080/');
+        })
+        .catch(function () {
+          window.addEventListener('DOMContentLoaded', function () {
+            var st = document.getElementById('api-status-text');
+            if (st) st.textContent = 'HTTP SERVER REQUIRED';
+            var notice = document.getElementById('telemetry-notice');
+            if (notice) {
+              notice.hidden = false;
+              notice.textContent = 'Browsers block ES6 modules over file://. Run "python -m http.server 8080" and open http://localhost:8080.';
+            }
+          });
+        });
+    }
+  </script>
+</head>
+<body>
+  <a href="#act-3-telemetry" class="skip-link">Skip to telemetry channels</a>
+
+  <!-- ==========================================================
+       TOP PIT-WALL MASTHEAD & STICKY COMMAND CONSOLE
+       ========================================================== -->
+  <header class="masthead" role="banner">
+    <div class="masthead__cell masthead__brand">
+      <a href="#act-1-hero" class="brand-lockup">
+        <span class="brand-serif">TELEMETRY</span>
+        <span class="brand-slash">//</span>
+        <span class="brand-num tabular">44</span>
+      </a>
+      <span class="masthead__divider" aria-hidden="true">|</span>
+      <span class="micro-label">PIT-WALL TELEMETRY CONSOLE</span>
+    </div>
+
+    <div class="masthead__cell masthead__coords tabular" id="masthead-coords">
+      LOCATING TRANSPONDER STREAM...
+    </div>
+
+    <div class="masthead__cell masthead__status" id="api-status-pill" aria-live="polite">
+      <span class="micro-label tabular" id="hero-season-tag">FIA F1</span>
+      <span class="masthead__divider" aria-hidden="true">|</span>
+      <span class="status-dot is-syncing" id="api-status-dot" aria-hidden="true"></span>
+      <span class="micro-label tabular" id="api-status-text">BOOTING QUEUE</span>
+    </div>
+  </header>
+
+  <!-- Sticky Session, Driver & Lap Selector Bar -->
+  <form id="control-bar" class="control-bar" aria-label="Pit-Wall Session and Lap Controls">
+    <div class="control-cell control-cell--xs">
+      <label for="select-year" class="micro-label">SEASON</label>
+      <div class="select-wrap">
+        <select id="select-year" name="year" class="arch-select tabular">
+          <option value="2026">2026</option>
+          <option value="2025">2025</option>
+          <option value="2024">2024</option>
+          <option value="2023">2023</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="control-cell control-cell--gp">
+      <label for="select-gp" class="micro-label">GRAND PRIX</label>
+      <div class="select-wrap">
+        <select id="select-gp" name="gp" class="arch-select">
+          <option value="">Loading Calendar...</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="control-cell control-cell--sm">
+      <label for="select-session" class="micro-label">SESSION</label>
+      <div class="select-wrap">
+        <select id="select-session" name="session" class="arch-select">
+          <option value="">Loading...</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="control-cell control-cell--drv">
+      <label for="select-driver-a" class="micro-label">
+        <span class="swatch swatch--amber" aria-hidden="true"></span>DRIVER A // LAP
+      </label>
+      <div class="drv-lap-pair">
+        <div class="select-wrap">
+          <select id="select-driver-a" name="driverA" class="arch-select tabular">
+            <option value="44">#44 HAM</option>
+          </select>
+        </div>
+        <div class="select-wrap select-wrap--lap">
+          <select id="select-lap-a" name="lapA" class="arch-select tabular" aria-label="Driver A Lap Selection">
+            <option value="best">BEST LAP</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="control-cell control-cell--drv">
+      <label for="select-driver-b" class="micro-label">
+        <span class="swatch swatch--slate" aria-hidden="true"></span>DRIVER B // LAP
+      </label>
+      <div class="drv-lap-pair">
+        <div class="select-wrap">
+          <select id="select-driver-b" name="driverB" class="arch-select tabular">
+            <option value="">RIVAL</option>
+          </select>
+        </div>
+        <div class="select-wrap select-wrap--lap">
+          <select id="select-lap-b" name="lapB" class="arch-select tabular" aria-label="Driver B Lap Selection">
+            <option value="best">BEST LAP</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="control-cell control-cell--mode">
+      <span class="micro-label" id="mode-group-label">WORKBENCH MODE</span>
+      <div class="mode-toggle" role="group" aria-labelledby="mode-group-label">
+        <button type="button" id="mode-qualifying" class="mode-btn is-active" data-mode="qualifying" aria-pressed="true">
+          Lap Trace
+        </button>
+        <button type="button" id="mode-race" class="mode-btn" data-mode="race" aria-pressed="false">
+          Race Stints
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <main id="main-content">
+    <!-- ==========================================================
+         ACT I — COMPACT PIT-WALL HEADER DECK (DOSSIER + 3D TRACK + TIMING TOWER)
+         ========================================================== -->
+    <section id="act-1-hero" class="pitwall-deck" aria-labelledby="hero-title">
+      <!-- Left Cell: Session Telemetry Summary & KPI Matrix -->
+      <div class="deck-cell deck-cell--summary">
+        <div class="deck-top-tags">
+          <span class="micro-label deck-kicker" id="hero-gp-kicker">SYNCHRONIZING OPENF1 TRANSPONDERS</span>
+          <span class="badge-tag tabular" id="hero-session-code">QUALIFYING</span>
+        </div>
+
+        <div class="deck-headline-row">
+          <h1 id="hero-title" class="deck-title">
+            <span id="hero-event-title">Pit-Wall Telemetry</span>
+          </h1>
+          <span class="deck-ref tabular" id="hero-benchmark-tag">#44 BENCHMARK</span>
+        </div>
+
+        <div class="kpi-strip" id="brief-kpi-strip">
+          <article class="kpi-cell">
+            <span class="micro-label" id="kpi-label-a">#44 LAP TIME</span>
+            <strong class="kpi-value tabular is-loading" id="kpi-lap-a">--:--.---</strong>
+            <span class="kpi-sub tabular" id="kpi-sub-a">Transponder A</span>
+          </article>
+          <article class="kpi-cell">
+            <span class="micro-label">DELTA (A VS B)</span>
+            <strong class="kpi-value tabular is-loading" id="kpi-gap">---.---s</strong>
+            <span class="kpi-sub tabular" id="kpi-sub-gap">500-pt integral</span>
+          </article>
+          <article class="kpi-cell">
+            <span class="micro-label">SPEED TRAP</span>
+            <strong class="kpi-value tabular is-loading" id="kpi-vmax">--- KM/H</strong>
+            <span class="kpi-sub tabular" id="kpi-sub-vmax">Terminal Vmax</span>
+          </article>
+          <article class="kpi-cell">
+            <span class="micro-label">TRACK &amp; TYRE</span>
+            <strong class="kpi-value tabular is-loading" id="kpi-track-temp">--.-°C</strong>
+            <span class="kpi-sub tabular" id="kpi-sub-tyre">Surface state</span>
+          </article>
+        </div>
+      </div>
+
+      <!-- Center Cell: 3D Parallax Circuit Blueprint -->
+      <div class="deck-cell deck-cell--blueprint" id="hero-circuit-stage">
+        <div class="deck-top-tags">
+          <span class="micro-label">VECTOR BLUEPRINT // 3D TILT</span>
+          <strong class="micro-mono tabular" id="hero-circuit-name">--- M</strong>
+        </div>
+        <div class="hero-circuit-wrap" id="hero-circuit-tilt" aria-hidden="true">
+          <svg id="hero-circuit-svg" class="hero-circuit-svg" viewBox="0 0 640 420" preserveAspectRatio="xMidYMid meet">
+            <g stroke="rgba(20,20,19,0.09)" stroke-width="1">
+              <line x1="320" y1="16" x2="320" y2="404" stroke-dasharray="3 5" />
+              <line x1="24" y1="210" x2="616" y2="210" stroke-dasharray="3 5" />
+              <circle cx="320" cy="210" r="150" fill="none" stroke-dasharray="2 6" />
+            </g>
+            <path id="hero-circuit-shadow" fill="none" stroke="rgba(20, 20, 19, 0.12)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" transform="translate(7, 10)" d="M180,280 L280,120 L460,140 L500,260 L340,320 Z" />
+            <path id="hero-circuit-path" fill="none" stroke="#E85D04" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M180,280 L280,120 L460,140 L500,260 L340,320 Z" />
+            <circle id="hero-circuit-start" cx="180" cy="280" r="6" fill="#141413" stroke="#F5F0E6" stroke-width="2" />
+          </svg>
+        </div>
+        <div class="blueprint-foot tabular">
+          <span>BENCHMARK GAP</span>
+          <strong id="hero-delta-banner">---</strong>
+        </div>
+      </div>
+
+      <!-- Right Cell: Clickable Pit-Wall Session Classification Tower -->
+      <div class="deck-cell deck-cell--tower">
+        <div class="deck-top-tags">
+          <span class="micro-label">SESSION CLASSIFICATION // CLICK TO COMPARE</span>
+          <span class="micro-mono tabular" id="tower-count-label">TOP LAPS</span>
+        </div>
+        <div class="timing-tower-scroll" id="timing-tower-body" role="region" aria-label="Session Classification Leaderboard">
+          <div class="skeleton-block is-loading"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         ACT III (PRIMARY WORKSPACE) — 5-CHANNEL TELEMETRY WORKBENCH & TRACK MAP
+         ========================================================== -->
+    <section id="act-3-telemetry" class="workbench-section telemetry-act" aria-labelledby="telemetry-heading">
+      <!-- Subtle Parallax Watermark -->
+      <div class="watermark-layer" aria-hidden="true">
+        <div class="watermark-text tabular" id="telemetry-watermark">44 // TELEMETRY</div>
+      </div>
+
+      <!-- Notice Banner -->
+      <div id="telemetry-notice" class="arch-notice" hidden role="status"></div>
+
+      <!-- Pit-Wall Transport, Replay & Distance Zoom Bar -->
+      <div class="workbench-toolbar">
+        <div class="toolbar-group">
+          <h2 id="telemetry-heading" class="micro-label">WORKBENCH // 500-PT DISTANCE TELEMETRY</h2>
+          <div class="legend-inline">
+            <span class="legend-item tabular" id="legend-driver-a">
+              <span class="swatch swatch--amber"></span>#44 A
+            </span>
+            <span class="legend-item tabular" id="legend-driver-b">
+              <span class="swatch swatch--slate"></span>B
+            </span>
+            <span class="legend-item tabular">
+              <span class="swatch swatch--drs"></span>DRS / SLM
+            </span>
+          </div>
+        </div>
+
+        <!-- 60fps Live Lap Replay Controls -->
+        <div class="toolbar-group toolbar-group--replay" role="group" aria-label="Telemetry Lap Replay Transport">
+          <button type="button" id="btn-play-lap" class="tool-btn tool-btn--amber tabular">▶ PLAY LAP</button>
+          <button type="button" id="btn-reset-play" class="tool-btn tabular" title="Reset cursor to Start/Finish">S/F</button>
+          <select id="select-play-speed" class="tool-select tabular" aria-label="Replay Speed">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="2">2.0x</option>
+          </select>
+        </div>
+
+        <!-- Sector & Brush Zoom Window -->
+        <div class="toolbar-group toolbar-group--zoom" role="group" aria-label="Distance Sector Zoom">
+          <span class="micro-label">ZOOM:</span>
+          <button type="button" class="tool-btn zoom-btn is-active tabular" data-zoom="all">FULL LAP</button>
+          <button type="button" class="tool-btn zoom-btn tabular" data-zoom="s1">S1</button>
+          <button type="button" class="tool-btn zoom-btn tabular" data-zoom="s2">S2</button>
+          <button type="button" class="tool-btn zoom-btn tabular" data-zoom="s3">S3</button>
+          <span class="zoom-hint micro-label">DRAG CHART TO ZOOM</span>
+        </div>
+      </div>
+
+      <!-- Pinned Live Numeric + Bar Gauge Telemetry HUD -->
+      <div class="hud-bar" id="telemetry-hud" aria-label="Live Telemetry Cursor Readout">
+        <div class="hud-cell hud-cell--locus">
+          <span class="micro-label">CURSOR LOCUS</span>
+          <strong class="tabular" id="hud-distance">0.0% // 0 M</strong>
+          <span class="hud-micro tabular" id="hud-leader">DRAG OR HOVER TRACE</span>
+        </div>
+        <div class="hud-cell">
+          <span class="micro-label">CUMULATIVE Δt</span>
+          <strong class="tabular hud-accent" id="hud-delta">0.000s</strong>
+          <span class="hud-micro tabular" id="hud-delta-note">t_A(d) - t_B(d)</span>
+        </div>
+        <div class="hud-cell">
+          <span class="micro-label">SPEED (KM/H)</span>
+          <div class="hud-dual tabular">
+            <span class="val-a" id="hud-speed-a">---</span>
+            <span class="val-sep">/</span>
+            <span class="val-b" id="hud-speed-b">---</span>
+          </div>
+          <div class="hud-mini-meter" aria-hidden="true"><div id="meter-speed-a" class="hud-mini-fill hud-mini-fill--amber"></div></div>
+        </div>
+        <div class="hud-cell">
+          <span class="micro-label">THROTTLE (%)</span>
+          <div class="hud-dual tabular">
+            <span class="val-a" id="hud-throttle-a">---</span>
+            <span class="val-sep">/</span>
+            <span class="val-b" id="hud-throttle-b">---</span>
+          </div>
+          <div class="hud-mini-meter" aria-hidden="true"><div id="meter-throttle-a" class="hud-mini-fill hud-mini-fill--amber"></div></div>
+        </div>
+        <div class="hud-cell">
+          <span class="micro-label">BRAKE (%)</span>
+          <div class="hud-dual tabular">
+            <span class="val-a" id="hud-brake-a">---</span>
+            <span class="val-sep">/</span>
+            <span class="val-b" id="hud-brake-b">---</span>
+          </div>
+          <div class="hud-mini-meter" aria-hidden="true"><div id="meter-brake-a" class="hud-mini-fill hud-mini-fill--charcoal"></div></div>
+        </div>
+        <div class="hud-cell">
+          <span class="micro-label">GEAR &amp; RPM</span>
+          <div class="hud-dual tabular">
+            <span class="val-a" id="hud-gear-a">-</span>
+            <span class="val-sep">/</span>
+            <span class="val-b" id="hud-gear-b">-</span>
+          </div>
+          <span class="hud-micro tabular" id="hud-rpm-pair">---- / ---- RPM</span>
+        </div>
+        <div class="hud-cell">
+          <span class="micro-label">AERO &amp; LON-G</span>
+          <div class="hud-dual tabular">
+            <span class="val-a" id="hud-drs-a">---</span>
+            <span class="val-sep">/</span>
+            <span class="val-b" id="hud-drs-b">---</span>
+          </div>
+          <span class="hud-micro tabular" id="hud-gforce">LON: 0.0G</span>
+        </div>
+      </div>
+
+      <!-- Main Split Workbench Grid -->
+      <div class="lab-grid" id="lab-grid">
+        <div class="telemetry-stack-col" id="telemetry-charts-panel">
+          <!-- Mode 1: 5-Channel Synchronized Oscilloscope Stack -->
+          <div id="qualifying-canvas-stack" class="canvas-stack">
+            <div class="channel-card">
+              <div class="channel-header">
+                <span class="micro-label">CH.01 // CUMULATIVE TIME DELTA Δt(d) [S]</span>
+                <span class="channel-meta tabular" id="ch-delta-summary">AMBER = A AHEAD · SLATE = B AHEAD</span>
+              </div>
+              <div class="canvas-box canvas-box--delta is-loading" id="wrap-canvas-delta">
+                <canvas id="canvas-delta" aria-label="Cumulative Time Delta Trace"></canvas>
+              </div>
+            </div>
+
+            <div class="channel-card">
+              <div class="channel-header">
+                <span class="micro-label">CH.02 // VELOCITY [KM/H] · DRS/SLM ZONES · CORNER APEX MINIMA</span>
+                <span class="channel-meta tabular" id="ch-speed-summary">DRAG TO ZOOM · DBL-CLICK RESET</span>
+              </div>
+              <div class="canvas-box canvas-box--speed is-loading" id="wrap-canvas-speed">
+                <canvas id="canvas-speed" aria-label="Velocity and Corner Apex Trace"></canvas>
+              </div>
+            </div>
+
+            <div class="channel-card">
+              <div class="channel-header">
+                <span class="micro-label">CH.03 // THROTTLE &amp; HYDRAULIC BRAKE APPLICATION [0–100%]</span>
+                <span class="channel-meta tabular" id="ch-pedals-summary">LINE = THROTTLE · FILL = BRAKE ZONE</span>
+              </div>
+              <div class="canvas-box canvas-box--pedals is-loading" id="wrap-canvas-pedals">
+                <canvas id="canvas-pedals" aria-label="Throttle and Brake Application Trace"></canvas>
+              </div>
+            </div>
+
+            <div class="channel-card">
+              <div class="channel-header">
+                <span class="micro-label">CH.04 // TRANSMISSION GEAR [1–8] &amp; ENGINE RPM ENVELOPE</span>
+                <span class="channel-meta tabular" id="ch-gear-summary">STEP = GEAR · HAIRLINE = RPM</span>
+              </div>
+              <div class="canvas-box canvas-box--gear is-loading" id="wrap-canvas-gear">
+                <canvas id="canvas-gear" aria-label="Gear and Engine RPM Trace"></canvas>
+              </div>
+            </div>
+
+            <div class="channel-card">
+              <div class="channel-header">
+                <span class="micro-label">CH.05 // LONGITUDINAL ACCELERATION &amp; BRAKING G-LOAD [G]</span>
+                <span class="channel-meta tabular" id="ch-gforce-summary">NEGATIVE = BRAKING DECEL G</span>
+              </div>
+              <div class="canvas-box canvas-box--gforce is-loading" id="wrap-canvas-gforce">
+                <canvas id="canvas-gforce" aria-label="Longitudinal G-Force Trace"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mode 2: Multi-Stint Race Pace Evolution -->
+          <div id="race-pace-panel" class="race-pace-panel" hidden>
+            <div class="channel-card">
+              <div class="channel-header">
+                <span class="micro-label">RACE PACE &amp; STINT EVOLUTION // LAP TIME [S] &amp; PIT WINDOWS</span>
+                <span class="channel-meta tabular" id="race-pace-hint">CLICK ANY LAP NODE TO LOAD ITS 5-CHANNEL TRACE</span>
+              </div>
+              <div class="canvas-box canvas-box--race" id="wrap-canvas-race">
+                <canvas id="canvas-race-pace" aria-label="Race Pace Evolution Chart"></canvas>
+              </div>
+              <div class="race-pace-footer">
+                <span class="micro-label tabular" id="race-pace-summary">OUTLIERS FILTERED · TYRE COMPOUND CODED</span>
+                <button type="button" id="btn-back-to-lap" class="arch-btn-sm">Return to 5-Channel Trace</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sticky Column: Circuit Map + Corner Apex Speed Table -->
+        <aside class="track-map-col" id="track-map-panel" aria-label="Circuit Map and Corner Telemetry">
+          <div class="track-card">
+            <div class="track-card__header">
+              <div class="track-card__top-row">
+                <div>
+                  <span class="micro-label">GPS /LOCATION XY PROJECTION</span>
+                  <h3 class="track-card__title" id="track-map-title">Circuit Dominance Map</h3>
+                </div>
+              </div>
+              <div class="track-mode-group" role="group" aria-label="Track Coloring Mode">
+                <button type="button" class="track-mode-btn is-active" data-track-mode="dominance" aria-pressed="true">Dominance</button>
+                <button type="button" class="track-mode-btn" data-track-mode="speed" aria-pressed="false">Velocity</button>
+                <button type="button" class="track-mode-btn" data-track-mode="braking" aria-pressed="false">Braking</button>
+              </div>
+            </div>
+
+            <div class="track-canvas-wrap is-loading" id="wrap-track-map">
+              <canvas id="canvas-track-map" aria-label="Interactive Synchronized Circuit Map"></canvas>
+            </div>
+
+            <div class="track-card__legend" id="track-legend-bar">
+              <div class="dom-meter">
+                <div class="dom-meter__labels tabular">
+                  <span id="dom-share-a">#44: --%</span>
+                  <span id="dom-circuit-length">---- M</span>
+                  <span id="dom-share-b">B: --%</span>
+                </div>
+                <div class="dom-meter__track" aria-hidden="true">
+                  <div class="dom-meter__fill-a" id="dom-fill-a" style="width: 50%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Auto-Detected Corner Apex Minimum Speeds (Click to Zoom!) -->
+            <div class="corner-audit-box">
+              <div class="corner-audit-head">
+                <span class="micro-label">DETECTED CORNER APEX VMIN // CLICK TO ZOOM</span>
+                <span class="micro-mono tabular" id="corner-count-tag">APEXES</span>
+              </div>
+              <div class="corner-table-wrap" id="corner-apex-body">
+                <div class="skeleton-block is-loading" style="min-height:90px"></div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         ACT II — RACE ENGINEER DEBRIEF (SCROLL WORD REVEAL)
+         ========================================================== -->
+    <section id="act-2-brief" class="editorial-section brief-act" aria-labelledby="brief-heading">
+      <div class="section-index-bar">
+        <h2 id="brief-heading" class="micro-label">DEBRIEF // AUTOMATED RACE ENGINEERING SYNTHESIS</h2>
+        <div class="section-index-meta tabular" id="brief-meta-stamp">TRANSPONDER &amp; TRAP CORRELATION</div>
+      </div>
+
+      <div class="brief-act__body">
+        <p id="engineering-brief-text" class="editorial-brief is-loading" aria-live="polite">
+          Correlating sector transponders, braking deceleration peaks, terminal straight traps, and asphalt conditions.
+        </p>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         ACT IV — TECHNICAL DOSSIER (4 STAGGERED PIT-WALL CARDS)
+         ========================================================== -->
+    <section id="act-4-dossier" class="editorial-section dossier-act" aria-labelledby="dossier-heading">
+      <div class="section-index-bar">
+        <h2 id="dossier-heading" class="micro-label">TECHNICAL TELEMETRY LEDGER // SECTORS · AERO · WEATHER · STANDINGS</h2>
+        <span class="section-index-meta tabular">OPENF1 + JOLPICA F1</span>
+      </div>
+
+      <div class="dossier-fan-grid" id="dossier-fan-grid">
+        <article class="dossier-card" id="card-sectors">
+          <header class="dossier-card__head">
+            <span class="micro-label">MODULE 01 // SECTOR TRANSPONDERS</span>
+            <h3 class="dossier-card__title">S1 / S2 / S3 &amp; Optimal Lap</h3>
+          </header>
+          <div class="dossier-card__content" id="dossier-sectors-body">
+            <div class="skeleton-block is-loading"></div>
+          </div>
+        </article>
+
+        <article class="dossier-card" id="card-aero">
+          <header class="dossier-card__head">
+            <span class="micro-label">MODULE 02 // AERO &amp; DRAG PROFILE</span>
+            <h3 class="dossier-card__title">Speed Traps vs Apex Pace</h3>
+          </header>
+          <div class="dossier-card__content" id="dossier-aero-body">
+            <div class="skeleton-block is-loading"></div>
+          </div>
+        </article>
+
+        <article class="dossier-card" id="card-weather">
+          <header class="dossier-card__head">
+            <span class="micro-label">MODULE 03 // METEOROLOGY</span>
+            <h3 class="dossier-card__title">Track Temp &amp; Wind Vector</h3>
+          </header>
+          <div class="dossier-card__content" id="dossier-weather-body">
+            <div class="skeleton-block is-loading"></div>
+          </div>
+        </article>
+
+        <article class="dossier-card" id="card-standings">
+          <header class="dossier-card__head">
+            <span class="micro-label">MODULE 04 // JOLPICA STANDINGS</span>
+            <h3 class="dossier-card__title">Championship Points</h3>
+          </header>
+          <div class="dossier-card__content" id="dossier-standings-body">
+            <div class="skeleton-block is-loading"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         ACT V — HORIZONTAL TYRE STINT & DEGRADATION MATRIX
+         ========================================================== -->
+    <section id="act-5-stints" class="editorial-section stints-act" aria-labelledby="stints-heading">
+      <div class="stints-pin-shell" id="stints-pin-shell">
+        <div class="section-index-bar">
+          <h2 id="stints-heading" class="micro-label">TYRE STINT MATRIX // LINEAR DEGRADATION &amp; PIT LOSS</h2>
+          <span class="section-index-meta tabular" id="stints-meta-count">COMPOUND TELEMETRY</span>
+        </div>
+
+        <div class="stints-viewport" id="stints-viewport">
+          <div class="stints-track" id="stints-horizontal-track">
+            <article class="stint-card is-loading">
+              <span class="micro-label">INITIALIZING STINT MATRIX</span>
+              <p class="tabular">Querying /stints and /pit...</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         ACT VI — MATTER.JS SESSION TOKEN SANDBOX
+         ========================================================== -->
+    <section id="act-6-sandbox" class="editorial-section sandbox-act" aria-labelledby="sandbox-heading">
+      <div class="section-index-bar">
+        <h2 id="sandbox-heading" class="micro-label">SESSION TELEMETRY TOKENS // INTERACTIVE MATTER.JS RIGID BODIES</h2>
+        <div class="sandbox-actions">
+          <button type="button" id="btn-reset-physics" class="arch-btn-sm">Reseed Tokens</button>
+        </div>
+      </div>
+
+      <div class="sandbox-stage" id="physics-sandbox-container" role="region" aria-label="Interactive Session Spec Tokens">
+        <div class="sandbox-bg-label" aria-hidden="true">44 // PIT-WALL</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==========================================================
+       SPLIT AMBER / CHARCOAL PIT-WALL FOOTER
+       ========================================================== -->
+  <footer id="editorial-footer" class="split-footer" role="contentinfo">
+    <div class="split-footer__amber">
+      <div class="split-footer__amber-inner">
+        <div class="split-footer__brand-row">
+          <div class="split-footer__giant">
+            <span>TELEMETRY</span>
+            <span class="split-footer__slash">//</span>
+            <span class="tabular">44</span>
+          </div>
+          <nav class="split-footer__nav" aria-label="Console Navigation">
+            <a href="#act-1-hero" class="footer-nav-link">Top Deck</a>
+            <a href="#act-3-telemetry" class="footer-nav-link">5-Ch Workbench</a>
+            <a href="#act-4-dossier" class="footer-nav-link">Technical Ledger</a>
+            <a href="#act-5-stints" class="footer-nav-link">Stint Matrix</a>
+          </nav>
+        </div>
+      </div>
+    </div>
+
+    <div class="split-footer__charcoal">
+      <div class="split-footer__charcoal-grid">
+        <div class="footer-col">
+          <span class="micro-label footer-muted">LIVE TELEMETRY STREAMS</span>
+          <p class="footer-copy">
+            OpenF1 v1 (`/sessions`, `/drivers`, `/laps`, `/car_data`, `/location`, `/stints`, `/pit`, `/weather`) + Jolpica F1 World Championship archive.
+          </p>
+        </div>
+        <div class="footer-col">
+          <span class="micro-label footer-muted">SIGNAL PROCESSING</span>
+          <p class="footer-copy tabular">
+            Trapezoidal v(t)·dt integral · 500-node distance sync · Apex Vmin detector · 395ms FIFO rate queue · localStorage LRU cache.
+          </p>
+        </div>
+        <div class="footer-col footer-col--right">
+          <div class="footer-cache-row">
+            <span class="tabular footer-cache-stat" id="footer-cache-stat">CACHE: 0 ENTRIES</span>
+            <button type="button" id="btn-clear-cache" class="footer-clear-btn">Purge Cache</button>
+          </div>
+          <p class="footer-disclaimer">
+            Independent motorsport telemetry workbench. Unaffiliated with Formula 1 or FIA.
+          </p>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
