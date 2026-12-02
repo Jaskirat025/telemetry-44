@@ -50,31 +50,6 @@ Streams real historical F1 telemetry (`2023–2026`) directly in the browser fro
 
 ---
 
-## Quick Start
-
-Clone the repository and serve the root folder with any static HTTP server (required for native ES6 modules):
-
-```bash
-git clone https://github.com/Jaskirat025/telemetry-44.git
-cd telemetry-44
-
-# Option 1: Python 3
-python -m http.server 8080
-
-# Option 2: Node.js
-npx serve -l 8080 .
-```
-
-Open `http://127.0.0.1:8080` in your browser. No `npm install` or bundler is required.
-
----
-
-## Self-Hosting & Deployment
-
-- **GitHub Pages (Automated):** This repository includes `.github/workflows/pages.yml`. In **Settings -> Pages**, set **Source** to `GitHub Actions` to deploy automatically on every push to `main`.
-- **Cloudflare Pages:** Connect your fork of `telemetry-44`, set **Framework preset** to `None`, leave **Build command** empty, and set **Build output directory** to `/`.
-
----
 
 ## Contributing & License
 
